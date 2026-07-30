@@ -312,21 +312,27 @@ async fn insert_newline_continue_line_comment() -> anyhow::Result<()> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn continue_comment_only_in_comments() -> anyhow::Result<()> {
-    // A shebang isn't a comment leader.
-    test((
-        "#!/bin/sh#[|\n]#",
-        ":lang bash<ret>i<ret>",
-        "#!/bin/sh\n#[|\n]#",
-    ))
-    .await?;
-
-    // Nor is a comment token inside a string.
-    test((
-        "s = \"\"\"\n# Title#[|\n]#\"\"\"\n",
-        ":lang python<ret>i<ret>",
-        "s = \"\"\"\n# Title\n#[|\n]#\"\"\"\n",
-    ))
-    .await
+    for (input, keys, output) in [
+        // A shebang isn't a comment leader.
+        (
+            "#!/bin/sh#[|]#\n",
+            ":lang bash<ret>i<ret>",
+            "#!/bin/sh\n#[|\n]#",
+        ),
+        // Nor is a comment token inside a string.
+        (
+            "s = \"\"\"\n# Title#[|]#\n\"\"\"\n",
+            ":lang python<ret>i<ret>",
+            "s = \"\"\"\n# Title\n#[|\n]#\"\"\"\n",
+        ),
+    ] {
+        // The marker parser folds consecutive line endings across a marker.
+        // Keep the second newline in the marker, but assert a point before it.
+        let mut case = TestCase::from((input, keys, output));
+        case.out_selection = Selection::point(case.out_selection.primary().head);
+        test(case).await?;
+    }
+    Ok(())
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -736,8 +742,15 @@ async fn test_indent_with_spaces() -> anyhow::Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn append_at_line_end_after_autoindented_cursor_in_select_mode() -> anyhow::Result<()> {
     let mut app = AppBuilder::new()
-        .with_input_text("fn f() {\n#(\n|)##[}|]#\n")
+        .with_input_text("fn f() {\n\n#[}|]#\n")
         .build()?;
+    let (view, doc) = helix_view::current!(app.editor);
+    let blank_line = Range::point(doc.text().line_to_char(1));
+    let brace = doc.selection(view.id).primary();
+    doc.set_selection(
+        view.id,
+        Selection::new([blank_line, brace].into_iter().collect(), 1),
+    );
     test_key_sequence(
         &mut app,
         Some(":lang rust<ret>vAZ<esc>"),

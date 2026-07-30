@@ -321,7 +321,7 @@ fn word_move(slice: RopeSlice, range: Range, count: usize, target: WordMotionTar
 
     // With edge-based (I-shaped) cursor, start from the exact cursor
     // position. The anchor is set to head so range_to_target starts
-    // iterating from the cursor without any block-cursor expansion.
+    // iterating from the exact cursor edge.
     let start_range = Range::point(range.head);
 
     // Do the main work.
@@ -646,18 +646,17 @@ pub fn goto_treesitter_object(
             cap_name(TextObject::Inside),
         ];
         let cap_names = cap_names.each_ref().map(String::as_str);
-        let node =
-            textobject_layers(syntax, loader, byte_range).find_map(|(query, root)| {
-                let nodes = query.capture_nodes_any(&cap_names, &root, slice)?;
-                match dir {
-                    Direction::Forward => nodes
-                        .filter(|n| n.start_byte() > byte_pos)
-                        .min_by_key(|n| (n.start_byte(), Reverse(n.end_byte()))),
-                    Direction::Backward => nodes
-                        .filter(|n| n.end_byte() <= byte_pos)
-                        .max_by_key(|n| (n.end_byte(), Reverse(n.start_byte()))),
-                }
-            })?;
+        let node = textobject_layers(syntax, loader, byte_range).find_map(|(query, root)| {
+            let nodes = query.capture_nodes_any(&cap_names, &root, slice)?;
+            match dir {
+                Direction::Forward => nodes
+                    .filter(|n| n.start_byte() > byte_pos)
+                    .min_by_key(|n| (n.start_byte(), Reverse(n.end_byte()))),
+                Direction::Backward => nodes
+                    .filter(|n| n.end_byte() <= byte_pos)
+                    .max_by_key(|n| (n.end_byte(), Reverse(n.start_byte()))),
+            }
+        })?;
 
         let len = slice.len_bytes();
         let start_byte = node.start_byte();
@@ -784,8 +783,8 @@ fn parent_node_end_range(range: Range, destination: usize, movement: Movement) -
 
 #[cfg(test)]
 mod test {
-    use once_cell::sync::Lazy;
     use ropey::Rope;
+    use std::sync::LazyLock;
 
     use crate::{coords_at_pos, pos_at_coords, syntax::Loader};
 
@@ -805,7 +804,7 @@ mod test {
         The text above is Japanese\n\
     ";
 
-    static SYNTAX_LOADER: Lazy<Loader> = Lazy::new(crate::config::default_lang_loader);
+    static SYNTAX_LOADER: LazyLock<Loader> = LazyLock::new(crate::config::default_lang_loader);
 
     #[test]
     fn parent_node_uses_injected_tree_for_final_scalars() {

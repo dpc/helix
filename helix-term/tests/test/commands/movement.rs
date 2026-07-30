@@ -427,6 +427,7 @@ async fn smart_tab_advances_active_snippet() -> anyhow::Result<()> {
         &mut render_ctx,
     );
     doc.apply(&transaction, view.id);
+    doc.set_selection(view.id, Selection::point(2));
     doc.active_snippet = ActiveSnippet::new(rendered);
 
     test_key_sequence(
@@ -899,11 +900,11 @@ async fn match_bracket() -> anyhow::Result<()> {
         // gracefully handle multiple sibling brackets (usally for errors/incomplete syntax trees)
         // in the past we selected the first > instead of the second > here
         (
-            indoc! {r##"
+            indoc! {"
                 fn foo() {
-                    foo::<b#[|]#ar<>> 
+                    foo::<b#[|]#ar<>>\x20
                 }
-            "##},
+            "},
             "mm",
             indoc! {r##"
                 fn foo() {

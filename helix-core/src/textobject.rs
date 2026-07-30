@@ -287,13 +287,12 @@ pub fn textobject_treesitter(
     }
     let get_range = move || -> Option<Range> {
         let capture_name = format!("{}.{}", object_name, textobject); // eg. function.inner
-        let node =
-            textobject_layers(syntax, loader, byte_range).find_map(|(query, root)| {
-                query
-                    .capture_nodes(&capture_name, &root, slice)?
-                    .filter(|node| node.byte_range().contains(&byte_pos))
-                    .min_by_key(|node| node.byte_range().len())
-            })?;
+        let node = textobject_layers(syntax, loader, byte_range).find_map(|(query, root)| {
+            query
+                .capture_nodes(&capture_name, &root, slice)?
+                .filter(|node| node.byte_range().contains(&byte_pos))
+                .min_by_key(|node| node.byte_range().len())
+        })?;
 
         let len = slice.len_bytes();
         let start_byte = node.start_byte();

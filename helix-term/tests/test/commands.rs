@@ -836,7 +836,7 @@ async fn test_insert_with_indent() -> anyhow::Result<()> {
                 #(|)#if let Some(_) = None {
                     #(|)#
                 #(|)#}
-            #(|)# 
+            #(|)#\x20
             #(|)#}
             #(|)#\n
             #(|)#fn bar() {
@@ -883,8 +883,8 @@ async fn test_open_below_at_block_end_stays_in_block() -> anyhow::Result<()> {
         indoc! { "\
             def f():
                 y = 1
-                x#[
-            |]#z = 2
+                x#[|]#
+            z = 2
             "
         },
     ))
@@ -899,8 +899,8 @@ async fn test_open_below_at_block_end_stays_in_block() -> anyhow::Result<()> {
         indoc! { "\
             def f():
                 y = 1
-                x#[
-            |]#"
+                x#[|]#
+            "
         },
     ))
     .await?;
@@ -915,8 +915,8 @@ async fn test_open_below_at_block_end_stays_in_block() -> anyhow::Result<()> {
         indoc! { "\
             def f():
                 return 1
-            x#[
-            |]#"
+            x#[|]#
+            "
         },
     ))
     .await?;
@@ -930,8 +930,8 @@ async fn test_open_below_at_block_end_stays_in_block() -> anyhow::Result<()> {
         indoc! { "\
             a:
               b: 1
-              x#[
-            |]#"
+              x#[|]#
+            "
         },
     ))
     .await?;
@@ -947,8 +947,8 @@ async fn test_open_below_at_block_end_stays_in_block() -> anyhow::Result<()> {
         indoc! { "\
             if x
               puts \"a\"
-              x#[
-            |]#end"
+              x#[|]#
+            end"
         },
     ))
     .await?;
@@ -956,7 +956,7 @@ async fn test_open_below_at_block_end_stays_in_block() -> anyhow::Result<()> {
     test((
         "def f():\n    #[y|]# = 1  ",
         ":lang python<ret>ox<esc>",
-        "def f():\n    y = 1  \n    x#[\n|]#",
+        "def f():\n    y = 1  \n    x#[|]#\n",
     ))
     .await?;
 
@@ -969,7 +969,7 @@ async fn test_open_below_at_block_end_stays_in_block() -> anyhow::Result<()> {
         (
             "a:\n  b: 1\n#[#|]# c\nz: 2\n",
             ":lang yaml<ret>ox<esc>",
-            "a:\n  b: 1\n# c\nx#[\n|]#z: 2\n",
+            "a:\n  b: 1\n# c\nx#[|]#\nz: 2\n",
         ),
     )
     .await?;
@@ -978,7 +978,7 @@ async fn test_open_below_at_block_end_stays_in_block() -> anyhow::Result<()> {
     test((
         "#[f|]#oo := \"bar\"\nbaz := 1\n",
         ":lang just<ret>ox<esc>",
-        "foo := \"bar\"\nx#[\n|]#baz := 1\n",
+        "foo := \"bar\"\nx#[|]#\nbaz := 1\n",
     ))
     .await?;
 
@@ -988,7 +988,7 @@ async fn test_open_below_at_block_end_stays_in_block() -> anyhow::Result<()> {
         (
             "#[i|]#f (x) // c\n    foo();\n",
             ":lang c<ret>ox<esc>",
-            "if (x) // c\n    x#[\n|]#    foo();\n",
+            "if (x) // c\n    x#[|]#\n    foo();\n",
         ),
     )
     .await?;
@@ -1130,7 +1130,7 @@ async fn test_join_selections_space() -> anyhow::Result<()> {
         "},
         "<A-J>",
         indoc! {"\
-            aaa   #[|]# bb  #(|)# c 
+            aaa   #[|]# bb  #(|)# c\x20
         "},
     ))
     .await?;

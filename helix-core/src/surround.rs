@@ -216,10 +216,21 @@ pub fn find_nth_pairs_pos(
             )
         }
     } else {
-        (
-            find_nth_open_pair(text, open, close, pos, n),
-            find_nth_close_pair(text, open, close, pos, n),
-        )
+        let find_pair = |pos| {
+            find_nth_open_pair(text, open, close, pos, n)
+                .zip(find_nth_close_pair(text, open, close, pos, n))
+        };
+        let pair = find_pair(pos).or_else(|| {
+            // A forward selection can end on a delimiter it contains even
+            // though the cursor is to its right. A point only falls back at EOF.
+            if pos != text.len_chars() && (range.is_empty() || pos == range.from()) {
+                return None;
+            }
+            let left = pos.checked_sub(1)?;
+            let ch = text.get_char(left)?;
+            (ch == open || ch == close).then(|| find_pair(left))?
+        });
+        pair.map_or((None, None), |(open, close)| (Some(open), Some(close)))
     };
 
     // preserve original direction
@@ -266,11 +277,8 @@ fn find_nth_open_pair(
     mut pos: usize,
     n: usize,
 ) -> Option<usize> {
-    if text.len_chars() < pos {
+    if text.len_chars() <= pos {
         return None;
-    }
-    if pos == text.len_chars() && 0 < pos && text.get_char(pos - 1) == Some(close) {
-        pos -= 1;
     }
 
     let mut chars = text.chars_at(pos + 1);
@@ -314,13 +322,6 @@ fn find_nth_close_pair(
     mut pos: usize,
     n: usize,
 ) -> Option<usize> {
-    if text.len_chars() < pos {
-        return None;
-    }
-    if pos == text.len_chars() && 0 < pos && text.get_char(pos - 1) == Some(close) {
-        return Some(pos - 1);
-    }
-
     let mut chars = text.chars_at(pos);
 
     let count = if chars.next()? == close {
@@ -462,6 +463,22 @@ mod test {
                 "cursor at {pos}"
             );
         }
+
+        let doc = Rope::from("((x))");
+        let end = doc.len_chars();
+        assert_eq!(
+            find_nth_pairs_pos(None, doc.slice(..), '(', Range::point(end), 1),
+            Ok((0, 4))
+        );
+        assert_eq!(
+            find_nth_pairs_pos(None, doc.slice(..), '(', Range::point(end), 2),
+            Err(Error::PairNotFound)
+        );
+        let doc = Rope::from("(x) ");
+        assert_eq!(
+            find_nth_pairs_pos(None, doc.slice(..), '(', Range::point(doc.len_chars()), 1),
+            Err(Error::PairNotFound)
+        );
     }
 
     #[test]
