@@ -279,11 +279,16 @@ pub fn textobject_treesitter(
     loader: &syntax::Loader,
     _count: usize,
 ) -> Range {
-    let byte_pos = slice.char_to_byte(range.cursor(slice));
+    let byte_range = crate::selection::byte_range_at_edge(slice, range.cursor(slice))
+        .expect("selection cursor must be within the document");
+    let byte_pos = byte_range.start;
+    if byte_range.is_empty() {
+        return range;
+    }
     let get_range = move || -> Option<Range> {
         let capture_name = format!("{}.{}", object_name, textobject); // eg. function.inner
         let node =
-            textobject_layers(syntax, loader, byte_pos as u32).find_map(|(query, root)| {
+            textobject_layers(syntax, loader, byte_range).find_map(|(query, root)| {
                 query
                     .capture_nodes(&capture_name, &root, slice)?
                     .filter(|node| node.byte_range().contains(&byte_pos))
@@ -293,7 +298,7 @@ pub fn textobject_treesitter(
         let len = slice.len_bytes();
         let start_byte = node.start_byte();
         let end_byte = node.end_byte();
-        if start_byte >= len || end_byte >= len {
+        if len < start_byte || len < end_byte || end_byte < start_byte {
             return None;
         }
 
@@ -305,17 +310,21 @@ pub fn textobject_treesitter(
     get_range().unwrap_or(range)
 }
 
-/// Returns the textobject query and tree root of each injection layer containing `byte_pos`,
-/// innermost first.
+/// Returns the textobject query and tree root of each layer owning the right-affine byte span,
+/// innermost first. At EOF only the root layer is eligible.
 ///
 /// Callers take the first layer with a match, so an object of the host language stays
 /// reachable from inside an injection that has none, such as a comment or a macro body.
 pub(crate) fn textobject_layers<'a>(
     syntax: &'a Syntax,
     loader: &'a syntax::Loader,
-    byte_pos: u32,
+    byte_span: std::ops::Range<usize>,
 ) -> impl Iterator<Item = (&'a syntax::TextObjectQuery, crate::tree_sitter::Node<'a>)> {
-    let layers: Vec<_> = syntax.layers_for_byte_range(byte_pos, byte_pos).collect();
+    let layers = if byte_span.is_empty() {
+        vec![syntax.root_layer()]
+    } else {
+        syntax.layers_for_byte_span(byte_span).collect()
+    };
     layers.into_iter().rev().filter_map(move |layer| {
         let layer = syntax.layer(layer);
         Some((
@@ -565,13 +574,13 @@ mod test {
                 "samexx 'single' surround pairs",
                 vec![
                     (3, Inside, (3, 3), '\'', 1),
-                    (7, Inside, (7, 7), '\'', 1),
+                    (7, Inside, (8, 14), '\'', 1),
                     (10, Inside, (8, 14), '\'', 1),
-                    (14, Inside, (14, 14), '\'', 1),
+                    (14, Inside, (8, 14), '\'', 1),
                     (3, Around, (3, 3), '\'', 1),
-                    (7, Around, (7, 7), '\'', 1),
+                    (7, Around, (7, 15), '\'', 1),
                     (10, Around, (7, 15), '\'', 1),
-                    (14, Around, (14, 14), '\'', 1),
+                    (14, Around, (7, 15), '\'', 1),
                 ],
             ),
             (
