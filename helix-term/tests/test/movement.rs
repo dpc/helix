@@ -47,10 +47,10 @@ async fn insert_mode_cursor_position() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Range direction is preserved when escaping insert mode to normal
 #[tokio::test(flavor = "multi_thread")]
-async fn insert_to_normal_mode_cursor_position() -> anyhow::Result<()> {
-    test(("#[f|]#oo\n", "vll<A-;><esc>", "#[|foo]#\n")).await?;
+async fn select_exit_and_append_preserve_cursor_edges() -> anyhow::Result<()> {
+    // Escaping Select mode keeps the flipped ranges.
+    test(("#[f|]#oo\n", "vll<A-;><esc>", "f#[|oo]#\n")).await?;
     test((
         indoc! {"\
                 #[f|]#oo
@@ -58,8 +58,8 @@ async fn insert_to_normal_mode_cursor_position() -> anyhow::Result<()> {
         },
         "vll<A-;><esc>",
         indoc! {"\
-                #[|foo]#
-                #(|bar)#"
+                 f#[|oo]#
+                 b#(|ar)#"
         },
     ))
     .await?;
@@ -95,9 +95,23 @@ async fn insert_to_normal_mode_cursor_position() -> anyhow::Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn mode_transitions_preserve_edges_and_collapse_to_heads() -> anyhow::Result<()> {
-    test(("#[ab|]#cd", "v", "#[ab|]#cd", LineFeedHandling::AsIs)).await?;
-    test(("#[|ab]#cd", "v<esc>", "#[|ab]#cd", LineFeedHandling::AsIs)).await?;
+async fn select_mode_starts_at_each_cursor_edge() -> anyhow::Result<()> {
+    for (before, keys, after) in [
+        ("#[ab|]#cd", "v", "ab#[|]#cd"),
+        ("ab#[|cd]#", "v", "ab#[|]#cd"),
+        ("#[ab|]#cde", "vll<esc>", "ab#[cd|]#e"),
+        ("ab#[|cd]#", "vhhv", "#[|ab]#cd"),
+        ("#[|ab]# cd #(ef|)#", "v", "#[|]#ab cd ef#(|)#"),
+        ("#[ab|]#", "vh", "a#[|b]#"),
+        ("#[|]#", "v", "#[|]#"),
+    ] {
+        test((before, keys, after, LineFeedHandling::AsIs)).await?;
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn insert_mode_transitions_preserve_edges_and_collapse_to_heads() -> anyhow::Result<()> {
     test(("  #[ab|]#cd", "I", "  #[|]#abcd", LineFeedHandling::AsIs)).await?;
     test(("  #[|ab]#cd", "A", "  abcd#[|]#", LineFeedHandling::AsIs)).await?;
 
@@ -531,12 +545,12 @@ async fn select_mode_tree_sitter_next_function_is_union_of_objects() -> anyhow::
         AppBuilder::new().with_file("foo.rs", None),
         (
             indoc! {"\
-                #[|]#/// Increments
-                fn inc(x: usize) -> usize { x + 1 }
+                /// Increments
+                #[|]#fn inc(x: usize) -> usize { x + 1 }
                 /// Decrements
                 fn dec(x: usize) -> usize { x - 1 }
             "},
-            "]fv]f",
+            "v]f",
             indoc! {"\
                  /// Increments
                  #[fn inc(x: usize) -> usize { x + 1 }
@@ -557,11 +571,11 @@ async fn select_mode_tree_sitter_prev_function_unselects_object() -> anyhow::Res
         (
             indoc! {"\
                 /// Increments
-                #[fn inc(x: usize) -> usize { x + 1 }
+                #[|]#fn inc(x: usize) -> usize { x + 1 }
                 /// Decrements
-                fn dec(x: usize) -> usize { x - 1 }|]#
+                fn dec(x: usize) -> usize { x - 1 }
             "},
-            "v[f",
+            "v]f[f",
             indoc! {"\
                  /// Increments
                  #[fn inc(x: usize) -> usize { x + 1 }
@@ -587,7 +601,7 @@ async fn select_mode_tree_sitter_prev_function_goes_backwards_to_object() -> any
                 /// Decrements
                 fn dec(x: usize) -> usize { x - 1 }
                 /// Identity
-                #[fn ident(x: usize) -> usize { x }|]#
+                fn ident(x: usize) -> usize { x }#[|]#
             "},
             "v[f",
             indoc! {"\
@@ -596,7 +610,7 @@ async fn select_mode_tree_sitter_prev_function_goes_backwards_to_object() -> any
                  /// Decrements
                  fn dec(x: usize) -> usize { x - 1 }
                  /// Identity
-                 #[|]#fn ident(x: usize) -> usize { x }
+                 #[|fn ident(x: usize) -> usize { x }]#
             "},
         ),
     )
@@ -611,7 +625,7 @@ async fn select_mode_tree_sitter_prev_function_goes_backwards_to_object() -> any
                 /// Decrements
                 fn dec(x: usize) -> usize { x - 1 }
                 /// Identity
-                #[fn ident(x: usize) -> usize { x }|]#
+                fn ident(x: usize) -> usize { x }#[|]#
             "},
             "v[f[f",
             indoc! {"\
@@ -620,7 +634,7 @@ async fn select_mode_tree_sitter_prev_function_goes_backwards_to_object() -> any
                  /// Decrements
                  #[|fn dec(x: usize) -> usize { x - 1 }
                  /// Identity
-                 ]#fn ident(x: usize) -> usize { x }
+                 fn ident(x: usize) -> usize { x }]#
             "},
         ),
     )

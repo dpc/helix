@@ -137,7 +137,7 @@ The cursor remains an edge in every mode. A mode transition MUST NOT translate t
 
 **D2 — transition collapse policy.**
 
-- Normal to Select preserves every current anchor and head. Subsequent Select-mode motions extend from the preserved anchor.
+- On entering Select from Normal, collapse each range to its head, keeping the I-beam in place. The first Select-mode motion extends from that edge.
 - Select to Normal preserves ranges; it changes only the interpretation of motion commands.
 - Normal or Select to Insert collapses each range to its head before the first insertion.
 - Normal or Select to Append also collapses each range to its head. `insert_mode` and `append_mode` therefore have the same insertion edge.

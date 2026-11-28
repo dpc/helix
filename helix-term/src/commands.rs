@@ -4299,7 +4299,10 @@ fn goto_last_modified_file(cx: &mut Context) {
 }
 
 fn select_mode(cx: &mut Context) {
-    cx.editor.mode = Mode::Select;
+    if cx.editor.mode != Mode::Select {
+        collapse_selection(cx);
+        cx.editor.mode = Mode::Select;
+    }
 }
 
 fn exit_select_mode(cx: &mut Context) {
